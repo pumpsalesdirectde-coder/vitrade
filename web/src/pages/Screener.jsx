@@ -18,7 +18,8 @@ const rocket = (x) => Number(x.change) >= 50 || Number(x.accelerationGainPct) >=
 
 function AiChip({ v, stage }) {
   if (!v || v.seeded || v.stage !== stage) return <span className="muted">—</span>;
-  if (v.error) return <span className="chip ai-chip" title={v.error}>ошибка</span>;
+  // старую ошибку (старше 6 ч) не показываем: такую монету AI больше не спрашивает
+  if (v.error) return Date.now() - v.at > 6 * 36e5 ? <span className="muted">—</span> : <span className="chip ai-chip" title={v.error}>ошибка</span>;
   const take = v.verdict === "take";
   return <span className={`chip ai-chip ${take ? "ai-take" : "ai-skip"}`} title={[v.news, ...(v.reasons || [])].filter(Boolean).join("\n")}>
     {take ? "брать" : "пропуск"} · {v.risk}
