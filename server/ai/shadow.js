@@ -11,6 +11,7 @@ const DAILY_CAP = Number(process.env.AI_DAILY_CAP || 30);
 const PRICE_IN = 0.1, PRICE_OUT = 0.5; // защита от неожиданного счёта за API
 const PER_PASS = 3;
 const REPEAT_MS = 6 * 36e5; // тот же сигнал по монете повторно не спрашиваем 6 часов
+const RETRY_MS = 30 * 6e4;
 
 // стратегия бота → стадия сигнала, которую она торгует
 const STAGE_OF = { FLIP_RISK: "FLIP", DUMP_ACCEL: "DUMP", DUMP_REBOUND: "DUMP" };
@@ -41,7 +42,8 @@ export function activeStages(accounts) {
 /** Нужен ли новый вердикт по котировке. */
 export function needsVerdict(q, latest, stages, now) {
   if (!q?.stage || !stages.has(q.stage) || now - (q.stageAt || 0) >= 42e5 || !coinPasses(q)) return false;
-  return !latest || latest.stage !== q.stage || now - latest.at >= REPEAT_MS;
+  // ошибку (нет кредитов, сеть) повторяем через 30 минут, а не через 6 часов
+  return !latest || latest.stage !== q.stage || now - latest.at >= (latest.error ? RETRY_MS : REPEAT_MS);
 }
 
 export function card(q, btc) {

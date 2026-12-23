@@ -21,6 +21,8 @@ test("verdict is requested only for fresh signals of traded stages, once per sig
   assert.equal(needsVerdict({ ...q, stageAt: now - 5e6 }, null, stages, now), false);
   assert.equal(needsVerdict(q, { stage: "DUMP", at: now - 36e5 }, stages, now), false);
   assert.equal(needsVerdict(q, { stage: "DUMP", at: now - 7 * 36e5 }, stages, now), true);
+  assert.equal(needsVerdict(q, { stage: "DUMP", at: now - 10 * 6e4, error: "credit balance is too low" }, stages, now), false);
+  assert.equal(needsVerdict(q, { stage: "DUMP", at: now - 31 * 6e4, error: "credit balance is too low" }, stages, now), true, "errors are retried after 30 minutes");
   assert.equal(needsVerdict({ ...q, btcCorr: 0.1 }, null, stages, now), false, "coins the filter rejects are not asked");
   assert.equal(needsVerdict({ ...q, symbolType: "innovation" }, null, stages, now), false);
 });
