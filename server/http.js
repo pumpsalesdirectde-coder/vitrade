@@ -150,6 +150,7 @@ export function createApi({ db, fetcher, webRoot, port, publicUrl = "", trustPro
         now: Date.now(), limits: LIMITS, defaults: DEFAULT_CONFIG,
         market: getValue(db, "market:health", { status: "starting" }),
         worker: getValue(db, "worker:health", { status: "starting" }),
+        ai: getValue(db, "ai:usage", {}),
         wallet: { balance: wallet.balance(db, ctx.user.id), referrals: db.prepare("SELECT COUNT(*) n FROM users WHERE referred_by=?").get(ctx.user.id).n },
         accounts,
       };

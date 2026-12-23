@@ -11,7 +11,7 @@ const result = (c, mark) => {
   return base + (c.direction === "LONG" ? q * (Number(mark) - Number(c.average)) : q * (Number(c.average) - Number(mark)));
 };
 
-export default function Trades({ account: a }) {
+export default function Trades({ account: a, ai }) {
   const [tab, setTab] = useState("open");
   const [closedFilter, setClosedFilter] = useState("all");
   const [chart, setChart] = useState(null);
@@ -66,8 +66,8 @@ export default function Trades({ account: a }) {
         )}
       </section>
 
-      {rated.length > 0 && <section className="block">
-        <header className="block-head"><h2>Теневой AI-отбор</h2><p className="muted">Claude оценивает новости по каждому сигналу, но на сделки не влияет. Сравнение по закрытым сделкам с вердиктом.</p></header>
+      {(rated.length > 0 || ai?.n > 0) && <section className="block">
+        <header className="block-head"><h2>Теневой AI-отбор</h2><p className="muted">Claude оценивает новости по каждому сигналу, но на сделки не влияет. Сравнение по закрытым сделкам с вердиктом.</p>{ai?.n > 0 && <p className="muted">Сегодня: {ai.n} вопросов, токены ≈ {money(ai.cost || 0, 3)}, веб-поисков {ai.searches || 0} (оплачиваются отдельно).</p>}</header>
         <div className="table-wrap">
           <table className="grid-table compact">
             <thead><tr><th>Вердикт</th><th className="num">Сделок</th><th className="num">В плюс</th><th className="num">Итог, $</th></tr></thead>

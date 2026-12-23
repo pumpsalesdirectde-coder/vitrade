@@ -294,7 +294,7 @@ export function advance(a, quotes, now) {
     }
     c.lastMark = q.mark;
     // теневой AI-вердикт по сигналу, на котором открыта сделка (приходит с задержкой до минуты)
-    if (!c.ai && c.stage !== "RSI" && q.aiVerdict && q.aiVerdict.at >= c.openedAt - 42e5) {
+    if (!c.ai && c.stage !== "RSI" && (q.aiVerdict?.verdict || q.aiVerdict?.error) && q.aiVerdict.at >= c.openedAt - 42e5) {
       const { verdict, risk, news, reasons, error, at } = q.aiVerdict;
       c.ai = { verdict, risk, news, reasons, error, at };
     }

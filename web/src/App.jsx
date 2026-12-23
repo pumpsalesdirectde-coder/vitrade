@@ -131,7 +131,7 @@ export default function App() {
       screener: <Screener state={state} />,
       bots: <Bots account={account} refresh={refresh} />,
       fork: <Fork key={account?.id} account={account} accounts={accounts} onPick={pick} state={state} botId={rest[0]} refresh={refresh} />,
-      trades: <Trades account={account} />,
+      trades: <Trades account={account} ai={state.ai} />,
       stats: <Stats account={account} accounts={accounts} />,
       exchanges: <Exchanges state={state} refresh={refresh} onPick={pick} />,
       profile: <Profile user={user} state={state} theme={theme} setTheme={setTheme} reload={reloadSession} />,

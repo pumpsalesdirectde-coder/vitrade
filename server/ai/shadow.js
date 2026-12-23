@@ -3,9 +3,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getValue, setValue } from "../db.js";
 import { stageDirection } from "../engine/signals.js";
+import { coinPasses } from "../engine/engine.js";
 
-const MODEL = process.env.AI_MODEL || "claude-opus-5-6";
-const DAILY_CAP = Number(process.env.AI_DAILY_CAP || 100); // защита от неожиданного счёта за API
+const MODEL = process.env.AI_MODEL || "claude-haiku-5-5";
+const DAILY_CAP = Number(process.env.AI_DAILY_CAP || 30);
+// цена Haiku 5.5 за 1 млн токенов (до 100K на запрос); веб-поиск оплачивается отдельно и считается штуками
+const PRICE_IN = 0.1, PRICE_OUT = 0.5; // защита от неожиданного счёта за API
 const PER_PASS = 3;
 const REPEAT_MS = 6 * 36e5; // тот же сигнал по монете повторно не спрашиваем 6 часов
 
@@ -23,6 +26,7 @@ const SYSTEM = `Ты риск-аналитик бота, который торг
 
 let client = null;
 let running = false;
+let seeded = false; // сигналы, которые уже были при запуске сервера, не спрашиваем
 
 /** Стадии, которые сейчас торгует хотя бы один запущенный авто-бот. */
 export function activeStages(accounts) {
@@ -36,7 +40,7 @@ export function activeStages(accounts) {
 
 /** Нужен ли новый вердикт по котировке. */
 export function needsVerdict(q, latest, stages, now) {
-  if (!q?.stage || !stages.has(q.stage) || now - (q.stageAt || 0) >= 42e5) return false;
+  if (!q?.stage || !stages.has(q.stage) || now - (q.stageAt || 0) >= 42e5 || !coinPasses(q)) return false;
   return !latest || latest.stage !== q.stage || now - latest.at >= REPEAT_MS;
 }
 
@@ -69,20 +73,28 @@ export function parseVerdict(text) {
 
 async function ask(c) {
   client ||= new Anthropic();
-  const res = await client.beta.messages.create({
-    model: MODEL, max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+  const res = await client.messages.create({
+    model: MODEL, max_tokens: 4000,
     output_config: { effort: "low" },
-    tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 3 }],
+    tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 1 }],
     system: SYSTEM,
     messages: [{ role: "user", content: `Карточка монеты:\n${JSON.stringify(c, null, 2)}` }],
   });
+  const u = res.usage || {};
+  const spend = { inTok: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0),
+    outTok: u.output_tokens || 0, searches: u.server_tool_use?.web_search_requests || 0 };
+  spentToday(spend);
   if (res.stop_reason !== "end_turn") throw Error(`Claude: ${res.stop_reason}`);
   const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
   const v = parseVerdict(text);
   if (!v) throw Error("Claude: ответ не в формате вердикта");
   return { ...v, model: res.model };
 }
+
+let spentToday = () => {};
+
+/** Примерная стоимость токенов в $, без поиска. */
+export const tokenCost = (s) => ((s.inTok || 0) * PRICE_IN + (s.outTok || 0) * PRICE_OUT) / 1e6;
 
 /** Один проход: до PER_PASS новых вердиктов. Запускается без ожидания, не дольше одного прохода одновременно. */
 export async function aiShadowPass(db, accounts, now = Date.now()) {
@@ -95,11 +107,24 @@ export async function aiShadowPass(db, accounts, now = Date.now()) {
     const day = new Date(now).toISOString().slice(0, 10);
     const usage = getValue(db, "ai:usage", {});
     if (usage.day !== day) Object.assign(usage, { day, n: 0 });
-    const due = Object.values(quotes).filter((q) => needsVerdict(q, latest[q.symbol], stages, now))
-      .slice(0, Math.max(0, Math.min(PER_PASS, DAILY_CAP - usage.n)));
+    const pending = Object.values(quotes).filter((q) => needsVerdict(q, latest[q.symbol], stages, now));
+    if (!seeded) {
+      seeded = true;
+      for (const q of pending) latest[q.symbol] = { stage: q.stage, at: now, seeded: true };
+      setValue(db, "ai:latest", latest);
+      return;
+    }
+    const due = pending.slice(0, Math.max(0, Math.min(PER_PASS, DAILY_CAP - usage.n)));
     if (!due.length) return;
     usage.n += due.length;
     setValue(db, "ai:usage", usage);
+    spentToday = (s) => {
+      const cur = getValue(db, "ai:usage", {});
+      if (cur.day !== day) return;
+      for (const k of ["inTok", "outTok", "searches"]) cur[k] = (cur[k] || 0) + s[k];
+      cur.cost = tokenCost(cur);
+      setValue(db, "ai:usage", cur);
+    };
     const results = await Promise.all(due.map(async (q) => {
       const base = { symbol: q.symbol, stage: q.stage, stageAt: q.stageAt, at: now, card: card(q, quotes.BTCUSDT) };
       try {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeStages, needsVerdict, parseVerdict } from "./shadow.js";
+import { activeStages, needsVerdict, parseVerdict, tokenCost } from "./shadow.js";
 import { advance, command, createBot, newAccount, DEFAULT_CONFIG } from "../engine/engine.js";
 
 test("parseVerdict takes the last JSON object and validates fields", () => {
@@ -21,6 +21,8 @@ test("verdict is requested only for fresh signals of traded stages, once per sig
   assert.equal(needsVerdict({ ...q, stageAt: now - 5e6 }, null, stages, now), false);
   assert.equal(needsVerdict(q, { stage: "DUMP", at: now - 36e5 }, stages, now), false);
   assert.equal(needsVerdict(q, { stage: "DUMP", at: now - 7 * 36e5 }, stages, now), true);
+  assert.equal(needsVerdict({ ...q, btcCorr: 0.1 }, null, stages, now), false, "coins the filter rejects are not asked");
+  assert.equal(needsVerdict({ ...q, symbolType: "innovation" }, null, stages, now), false);
 });
 
 test("open stage trade picks up a late shadow verdict without changing trading", () => {
@@ -34,4 +36,8 @@ test("open stage trade picks up a late shadow verdict without changing trading",
   advance(a, q(36e5 + 60e3, { aiVerdict: { verdict: "skip", risk: 75, news: "n", reasons: [], stage: "DUMP", at: 36e5 + 50e3 } }), 36e5 + 60e3);
   assert.equal(a.cycles[0].ai.verdict, "skip");
   assert.equal(a.cycles[0].status, "OPEN");
+});
+
+test("token cost uses Haiku 5.5 prices", () => {
+  assert.ok(Math.abs(tokenCost({ inTok: 1e6, outTok: 1e6 }) - 0.6) < 1e-12);
 });
