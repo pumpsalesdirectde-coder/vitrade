@@ -116,10 +116,13 @@ export async function aiShadowPass(db, accounts, now = Date.now()) {
       setValue(db, "ai:latest", latest);
       return;
     }
-    const due = pending.slice(0, Math.max(0, Math.min(PER_PASS, DAILY_CAP - usage.n)));
-    if (!due.length) return;
-    usage.n += due.length;
+    // лимит считает только удачные ответы за сутки (UTC): ошибки (нет кредитов, сеть) его не тратят
+    const answered = getValue(db, "ai:log", []).filter((r) => !r.error && new Date(r.at).toISOString().slice(0, 10) === day).length;
+    const due = pending.slice(0, Math.max(0, Math.min(PER_PASS, DAILY_CAP - answered)));
+    usage.n = answered;
+    usage.cap = DAILY_CAP;
     setValue(db, "ai:usage", usage);
+    if (!due.length) return;
     spentToday = (s) => {
       const cur = getValue(db, "ai:usage", {});
       if (cur.day !== day) return;
@@ -139,6 +142,8 @@ export async function aiShadowPass(db, accounts, now = Date.now()) {
     for (const r of results) fresh[r.symbol] = { verdict: r.verdict, risk: r.risk, news: r.news, reasons: r.reasons, error: r.error, stage: r.stage, at: r.at, model: r.model };
     setValue(db, "ai:latest", fresh);
     setValue(db, "ai:log", [...getValue(db, "ai:log", []), ...results].filter((r) => now - r.at < 30 * 864e5).slice(-3000));
+    const cur = getValue(db, "ai:usage", {});
+    if (cur.day === day) setValue(db, "ai:usage", { ...cur, n: (cur.n || 0) + results.filter((r) => !r.error).length });
   } finally {
     running = false;
   }
