@@ -20,6 +20,8 @@ export const DEFAULT_CONFIG = {
   // на guardPct% и больше, бот перестаёт докупать и держит набранный объём
   guardOn: true, guardStep: 3, guardPct: "20", guardMinutes: 60,
   accelerationStopOn: false, accelerationStopPct: "10",
+  // фильтр монет: не брать «инновационную зону» Bybit и монеты со слабой связью с BTC (корреляция 0–0,2 за 7 дней)
+  coinFilterOn: true,
   recoveryExitOn: false, recoveryArmStep: 4, recoveryArmNet: "-75", recoveryTargetNet: "-10", recoveryExitPct: "50",
   stages: { RSI_SHORT: false, RSI_LONG: false, PUMP: false, EARLY: false, FLIP: false, FLIP_RISK: false, DUMP: false, DUMP_ACCEL: false, DUMP_REBOUND: false, CRASH: false },
 };
@@ -199,6 +201,10 @@ function openCycle(a, b, q, now) {
   }
 }
 
+/** Монета проходит фильтр риска (проверен на 120 днях DUMP_ACCEL). Нет данных — пропускаем, как в проверке. */
+export const coinPasses = (q) => q.symbolType !== "innovation"
+  && !(typeof q.btcCorr === "number" && q.btcCorr >= 0 && q.btcCorr < 0.2);
+
 /** Выбор монеты для авто-бота среди всех отмеченных стратегий; при нескольких сигналах — больший оборот. */
 function pickAuto(a, b, candidates, now) {
   const s = b.config.stages || { ["RSI_" + b.config.direction]: true };
@@ -206,7 +212,8 @@ function pickAuto(a, b, candidates, now) {
   for (const q of candidates) {
     if (a.cycles.some((c) => c.symbol === q.symbol && c.status !== "CLOSED")) continue;
     const stageOk = a.source === "market" && q.stage && (s[q.stage] || (q.stage === "FLIP" && s.FLIP_RISK) || (q.stage === "DUMP" && (s.DUMP_ACCEL || s.DUMP_REBOUND))) && now - (q.stageAt || 0) < 42e5
-      && !a.cycles.some((c) => c.symbol === q.symbol && now - (c.closedAt || 0) < 864e5);
+      && !a.cycles.some((c) => c.symbol === q.symbol && now - (c.closedAt || 0) < 864e5)
+      && (!b.config.coinFilterOn || coinPasses(q));
     if (stageOk) {
       const pickWhy = q.stage === "FLIP" && s.FLIP_RISK ? "FLIP_RISK"
         : q.stage === "DUMP" && s.DUMP_REBOUND ? "DUMP_REBOUND"
@@ -440,6 +447,7 @@ export function validateConfig(input) {
   c.guardPct = c.guardPct === undefined ? "20" : c.guardPct;
   c.guardMinutes = c.guardMinutes === undefined ? 60 : c.guardMinutes;
   c.accelerationStopOn = c.accelerationStopOn === true;
+  c.coinFilterOn = c.coinFilterOn === true; // у старых ботов поля нет — выключен
   c.accelerationStopPct = c.accelerationStopPct === undefined ? "10" : c.accelerationStopPct;
   try {
     const pct = D(c.accelerationStopPct);

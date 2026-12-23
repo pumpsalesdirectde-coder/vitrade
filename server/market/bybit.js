@@ -28,7 +28,7 @@ export async function collectMarket(fetcher, now, cache = {}, held = []) {
       const data = await json(fetcher, `/v5/market/instruments-info?category=linear&limit=1000${cursor ? "&cursor=" + encodeURIComponent(cursor) : ""}`);
       instruments.push(...data.result.list
         .filter((i) => i.status === "Trading" && i.quoteCoin === "USDT" && i.contractType === "LinearPerpetual")
-        .map((i) => ({ symbol: i.symbol, fundingInterval: i.fundingInterval })));
+        .map((i) => ({ symbol: i.symbol, fundingInterval: i.fundingInterval, symbolType: i.symbolType || "" })));
       cursor = data.result.nextPageCursor || "";
       if (instruments.length > 1e4) throw Error("Слишком много инструментов");
     } while (cursor);
@@ -59,22 +59,43 @@ export async function collectMarket(fetcher, now, cache = {}, held = []) {
       fundingRate: q.fundingRate, nextFundingAt: Number(q.nextFundingTime) > 0 ? Number(q.nextFundingTime) : old?.nextFundingAt,
       intervalHours: Number(allowed.get(q.symbol)?.fundingInterval || 480) / 60, eligible: universe.includes(q.symbol),
       rsi: old?.rsi, signal: old?.signal, signalAt: old?.signalAt, stage: old?.stage, stageAt: old?.stageAt,
-      stagePump: old?.stagePump, stageDrop: old?.stageDrop, stageCheckedAt: old?.stageCheckedAt,
+      stagePump: old?.stagePump, stageDrop: old?.stageDrop, stageCheckedAt: old?.stageCheckedAt, btcCorr: old?.btcCorr,
+      symbolType: allowed.get(q.symbol)?.symbolType ?? old?.symbolType ?? "",
       accelerationAt: old?.accelerationAt, accelerationGainPct: old?.accelerationGainPct,
     };
   }
   return { quotes, instruments, universe, universeAt, stageWatch };
 }
 
-/** Стадия по последним 60 закрытым часовым свечам. */
-export async function collectStage(fetcher, symbol, now) {
+/**
+ * Pearson correlation of hourly log returns of a coin and BTC over the given closes ([[hourStart, close]]).
+ * null when fewer than 48 common hours.
+ */
+export function btcCorrelation(closes, btc) {
+  const rc = [], rb = [];
+  for (let i = 1; i < closes.length; i++) {
+    const [t0, c0] = closes[i - 1], [t1, c1] = closes[i], b0 = btc.get(t0), b1 = btc.get(t1);
+    if (c0 > 0 && c1 > 0 && b0 > 0 && b1 > 0) { rc.push(Math.log(c1 / c0)); rb.push(Math.log(b1 / b0)); }
+  }
+  if (rc.length < 48) return null;
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length, mc = mean(rc), mb = mean(rb);
+  let cov = 0, vc = 0, vb = 0;
+  for (let i = 0; i < rc.length; i++) { cov += (rc[i] - mc) * (rb[i] - mb); vc += (rc[i] - mc) ** 2; vb += (rb[i] - mb) ** 2; }
+  const r = cov / Math.sqrt(vc * vb);
+  return Number.isFinite(r) ? r : null;
+}
+
+/** Стадия по последним 60 закрытым часовым свечам; корреляция с BTC — по последним 7 суткам (btc: Map часа → close). */
+export async function collectStage(fetcher, symbol, now, btc = null) {
   const hour = Math.floor(now / 36e5) * 36e5;
-  const data = await json(fetcher, `/v5/market/kline?category=linear&symbol=${symbol}&interval=60&limit=60`);
-  const rows = data.result.list.filter((r) => Number(r[0]) + 36e5 <= now).sort((a, b) => Number(a[0]) - Number(b[0]));
-  if (rows.length < 48 || Number(rows.at(-1)[0]) + 36e5 < hour) return { stage: null, stageAt: hour, stageCheckedAt: hour };
+  const data = await json(fetcher, `/v5/market/kline?category=linear&symbol=${symbol}&interval=60&limit=${btc ? 170 : 60}`);
+  const all = data.result.list.filter((r) => Number(r[0]) + 36e5 <= now).sort((a, b) => Number(a[0]) - Number(b[0]));
+  const btcCorr = btc ? btcCorrelation(all.slice(-169).map((r) => [Number(r[0]), Number(r[4])]), btc) : undefined;
+  const rows = all.slice(-60);
+  if (rows.length < 48 || Number(rows.at(-1)[0]) + 36e5 < hour) return { stage: null, stageAt: hour, stageCheckedAt: hour, btcCorr };
   return {
     ...classifyStage(rows.map((r) => Number(r[2])), rows.map((r) => Number(r[3])), rows.map((r) => Number(r[4]))),
-    stageAt: hour, stageCheckedAt: hour,
+    stageAt: hour, stageCheckedAt: hour, btcCorr,
   };
 }
 

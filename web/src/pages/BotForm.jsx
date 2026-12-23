@@ -43,6 +43,7 @@ const pickConfig = (c) => ({
   exclusions: c.exclusions || [], stages: { ...c.stages }, fork: c.fork,
   guardOn: c.guardOn === true, guardStep: Number(c.guardStep ?? 3), guardPct: String(c.guardPct ?? "20"), guardMinutes: Number(c.guardMinutes ?? 60),
   accelerationStopOn: c.stages?.DUMP_ACCEL === true || c.accelerationStopOn === true, accelerationStopPct: String(c.accelerationStopPct ?? "10"),
+  coinFilterOn: c.coinFilterOn === true,
   ...recoveryExitFormConfig(c),
 });
 
@@ -78,6 +79,7 @@ export default function BotForm({ account: a, state, botId, refresh }) {
     feeRate: "0.0005", slippageRate: "0.0002", marginAuto: true, marginCap: "1000",
     guardOn: true, guardStep: 3, guardPct: "20", guardMinutes: 60,
     accelerationStopOn: true, accelerationStopPct: "10",
+    coinFilterOn: true,
     recoveryExitOn: false,
     fork: { ...prev.fork, enabled: false },
     stages: Object.fromEntries(STRATEGY_ORDER.map((key) => [key, key === "DUMP_ACCEL"])),
@@ -195,6 +197,8 @@ export default function BotForm({ account: a, state, botId, refresh }) {
               ))}
               {cfg.stages.DUMP_ACCEL && <p className="muted note">Для этой стратегии применены параметры исследованного варианта. Остальные стратегии сняты, поскольку они используют общие настройки бота.</p>}
               {cfg.stages.DUMP_REBOUND && <p className="muted note">Этот бот использует значения из полей ниже. После защитного выхода докупки прекращаются, а тейк по-прежнему учитывает общий результат сделки.</p>}
+              <label className={"note" + (cfg.coinFilterOn ? " on" : "")}><input type="checkbox" checked={cfg.coinFilterOn} onChange={set("coinFilterOn")} />
+                <span><b>Фильтр рискованных монет</b> — не брать монеты из «инновационной зоны» Bybit (новые рискованные листинги) и монеты, которые почти не повторяют движения биткоина (корреляция часовых движений за 7 дней от 0 до 0,2 — такие монеты живут своими новостями). На 120 днях стратегии «Слив» фильтр убрал около 60% убыточных сделок. Открытые сделки фильтр не трогает.</span></label>
               <p className="muted note">Если сигналов несколько — бот берёт монету с бóльшим оборотом. По одной монете на счёте одна позиция; после закрытия по стадии повтор не раньше чем через 24 ч.</p>
             </div>
           )}

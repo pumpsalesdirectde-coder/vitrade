@@ -3,7 +3,7 @@ import { setImmediate as yieldToIO } from "node:timers/promises";
 import { getValue, setValue, transaction, updateAccount, listAccounts } from "./db.js";
 import { advance, applyFunding } from "./engine/engine.js";
 import { bill, blockedUsers } from "./wallet.js";
-import { collectAcceleration, collectFunding, collectMarket, collectSignal, collectStage } from "./market/bybit.js";
+import { collectAcceleration, collectCandles, collectFunding, collectMarket, collectSignal, collectStage } from "./market/bybit.js";
 
 /** Фиксирует прошедшие моменты расчёта фандинга по монетам, чтобы потом подтянуть ставку. */
 function recordSettlements(db, now, observations = []) {
@@ -142,8 +142,12 @@ export async function refreshMarket(db, fetcher, now = Date.now(), paperCycles =
   await batch((current.universe || []).filter((s) => (current.quotes?.[s]?.signalAt || 0) < five),
     async (s) => merge(s, await collectSignal(fetcher, s, now)));
   const hour = Math.floor(now / 36e5) * 36e5;
-  await batch((current.stageWatch || []).filter((s) => current.quotes?.[s] && (current.quotes[s].stageCheckedAt || 0) < hour),
-    async (s) => merge(s, await collectStage(fetcher, s, now)));
+  const stageDue = (current.stageWatch || []).filter((s) => current.quotes?.[s] && (current.quotes[s].stageCheckedAt || 0) < hour);
+  let btc = null; // one BTC request per hour for the coin filter (BTC correlation)
+  if (stageDue.length) {
+    try { btc = new Map((await collectCandles(fetcher, "BTCUSDT", "60", 170, now)).map((k) => [k.t, k.c])); } catch { /* stage without correlation */ }
+  }
+  await batch(stageDue, async (s) => merge(s, await collectStage(fetcher, s, now, btc)));
   if (current.quotes) setValue(db, "market:cache", current);
   const due = getValue(db, "market:fundingDue", []);
   const latestPaper = paperCycles();

@@ -414,3 +414,39 @@ for (const [priority, patch, price, reason] of [
   assert.equal(a.fills.filter((f) => f.reason === "RECOVERY_PARTIAL").length, 0);
   assert.equal(a.fills.at(-1).quantity, quantity);
 });
+
+test("coin filter skips innovation-zone and weakly BTC-correlated coins, only when enabled", () => {
+  const run = (extra, coinFilterOn = true) => {
+    const a = newAccount("filter", "local", "Filter", "market", 0);
+    const b = createBot(a, { ...DEFAULT_CONFIG, mode: "auto", direction: "SHORT", coinFilterOn,
+      stages: { ...DEFAULT_CONFIG.stages, DUMP_ACCEL: true }, steps: 7, entryPct: "12.5", orderPcts: Array(8).fill("12.5") }, 0);
+    command(a, b.id, "start", {}, 0);
+    advance(a, quote("XUSDT", 100, 3600001, { stage: "DUMP", stageAt: 3600000, ...extra }), 3600001);
+    return a.cycles.length;
+  };
+  assert.equal(run({ symbolType: "innovation", btcCorr: 0.5 }), 0);
+  assert.equal(run({ btcCorr: 0.1 }), 0);
+  assert.equal(run({ btcCorr: 0 }), 0);
+  assert.equal(run({ btcCorr: 0.2 }), 1);
+  assert.equal(run({ btcCorr: -0.3 }), 1, "negative correlation is not filtered");
+  assert.equal(run({ btcCorr: null }), 1, "unknown correlation is not filtered");
+  assert.equal(run({}), 1);
+  assert.equal(run({ symbolType: "innovation", btcCorr: 0.1 }, false), 1, "filter off");
+  assert.equal(validateConfig({ ...DEFAULT_CONFIG, coinFilterOn: undefined, stages: { ...DEFAULT_CONFIG.stages, RSI_SHORT: true } }).coinFilterOn, false, "old bots stay off");
+});
+
+test("btcCorrelation: identical moves give 1, opposite give -1, too little history gives null", async () => {
+  const { btcCorrelation } = await import("../market/bybit.js");
+  const H = 36e5, n = 169;
+  const btc = new Map(), up = [], down = [];
+  let p = 100;
+  for (let i = 0; i < n; i++) {
+    p *= 1 + Math.sin(i) * 0.01;
+    btc.set(i * H, p);
+    up.push([i * H, p * 2]);
+    down.push([i * H, 1e4 / p]);
+  }
+  assert.ok(Math.abs(btcCorrelation(up, btc) - 1) < 1e-9);
+  assert.ok(Math.abs(btcCorrelation(down, btc) + 1) < 1e-9);
+  assert.equal(btcCorrelation(up.slice(0, 40), btc), null);
+});
