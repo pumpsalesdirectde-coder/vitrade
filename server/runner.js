@@ -2,6 +2,7 @@
 import { setImmediate as yieldToIO } from "node:timers/promises";
 import { getValue, setValue, transaction, updateAccount, listAccounts, mutateAccount } from "./db.js";
 import { loadKey, syncDemo } from "./exchange/bybit-demo.js";
+import { collectListings } from "./market/listings.js";
 import { advance, applyFunding } from "./engine/engine.js";
 import { bill, blockedUsers } from "./wallet.js";
 import { aiShadowPass } from "./ai/shadow.js";
@@ -150,7 +151,13 @@ export async function refreshMarket(db, fetcher, now = Date.now(), paperCycles =
   if (stageDue.length) {
     try { btc = new Map((await collectCandles(fetcher, "BTCUSDT", "60", 170, now)).map((k) => [k.t, k.c])); } catch { /* stage without correlation */ }
   }
-  await batch(stageDue, async (s) => merge(s, await collectStage(fetcher, s, now, btc)));
+  await batch(stageDue, async (s) => {
+    const r = await collectStage(fetcher, s, now, btc), o = current.quotes?.[s];
+    // с какого часа монета держит ту же стадию — для колонки «В сигнале»
+    merge(s, { ...r, stageSince: r.stage ? (o?.stage === r.stage ? o.stageSince || o.stageAt : r.stageAt) : undefined });
+  });
+  const listings = getValue(db, "market:listings", {});
+  if (!(now - (listings.at || 0) < 6 * 36e5)) void collectListings(fetcher, listings).then((l) => setValue(db, "market:listings", l)).catch(() => {});
   void aiShadowPass(db, accounts, now).catch(() => {}); // теневой AI: не задерживает сбор котировок
   if (current.quotes) setValue(db, "market:cache", current);
   const due = getValue(db, "market:fundingDue", []);

@@ -59,7 +59,7 @@ export async function collectMarket(fetcher, now, cache = {}, held = []) {
       change: String(Number(q.price24hPcnt || 0) * 100), high24: q.highPrice24h, low24: q.lowPrice24h,
       fundingRate: q.fundingRate, nextFundingAt: Number(q.nextFundingTime) > 0 ? Number(q.nextFundingTime) : old?.nextFundingAt,
       intervalHours: Number(allowed.get(q.symbol)?.fundingInterval || 480) / 60, eligible: universe.includes(q.symbol),
-      rsi: old?.rsi, signal: old?.signal, signalAt: old?.signalAt, stage: old?.stage, stageAt: old?.stageAt,
+      rsi: old?.rsi, signal: old?.signal, signalAt: old?.signalAt, stage: old?.stage, stageAt: old?.stageAt, stageSince: old?.stageSince,
       stagePump: old?.stagePump, stageDrop: old?.stageDrop, stageCheckedAt: old?.stageCheckedAt, btcCorr: old?.btcCorr,
       symbolType: allowed.get(q.symbol)?.symbolType ?? old?.symbolType ?? "",
       accelerationAt: old?.accelerationAt, accelerationGainPct: old?.accelerationGainPct,

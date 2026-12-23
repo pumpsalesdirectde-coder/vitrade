@@ -9,6 +9,7 @@ import { DEFAULT_CONFIG, LIMITS, command, createBot, newAccount, summarize } fro
 import { D, positive } from "./engine/accounting.js";
 import { forkPlan } from './engine/fork.js';
 import { collectCandles } from "./market/bybit.js";
+import { baseCoin } from "./market/listings.js";
 import * as auth from "./auth.js";
 import * as wallet from "./wallet.js";
 import {readSnapshots} from './snapshots.js';
@@ -156,10 +157,13 @@ export function createApi({ db, keys, demoFetch = fetch, fetcher, webRoot, port,
         accounts,
       };
     }],
-    ["GET", /^\/api\/market$/, () => ({
-      health: getValue(db, "market:health", {}),
-      quotes: Object.values(getValue(db, "market:quotes", {})).sort((a, b) => Number(b.turnover) - Number(a.turnover)),
-    })],
+    ["GET", /^\/api\/market$/, () => {
+      const ai = getValue(db, "ai:latest", {});
+      const sets = Object.entries(getValue(db, "market:listings", {}).sets || {}).map(([ex, list]) => [ex, new Set(list)]);
+      const quotes = Object.values(getValue(db, "market:quotes", {})).sort((a, b) => Number(b.turnover) - Number(a.turnover))
+        .map((q) => ({ ...q, aiVerdict: ai[q.symbol], ex: ["bybit", ...sets.filter(([, s]) => s.has(baseCoin(q.symbol))).map(([ex]) => ex)] }));
+      return { health: getValue(db, "market:health", {}), listed: sets.length > 0, quotes };
+    }],
     ["GET", /^\/api\/candles$/, async (_ctx, _m, url) => {
       const symbol = url.searchParams.get("symbol") || "";
       const interval = url.searchParams.get("interval") || "15";

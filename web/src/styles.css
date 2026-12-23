@@ -628,3 +628,30 @@ th .hint::after { top: calc(100% + 8px); bottom: auto; }
   .acc-opt-mode { display: none; }
   .acc-all { grid-template-columns: 20px minmax(0, 1fr) auto 18px; }
 }
+
+/* Чекер: шапка, значки бирж, сила, AI */
+.checker-hero { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+.hero-count { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+.hero-count > b { font-size: 3.2rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.hero-count span { display: flex; flex-direction: column; font-weight: 600; font-size: 1.05rem; }
+.hero-tiles { display: grid; grid-template-columns: repeat(4, minmax(96px, 1fr)); gap: 10px; }
+.hero-tiles div { background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 10px 14px; display: flex; flex-direction: column; }
+.hero-tiles b { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.hero-tiles span { color: var(--muted); font-size: .8rem; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); vertical-align: middle; margin-right: 4px; }
+.dot.live { background: var(--up); } .dot.off { background: var(--warn); }
+.dot.held { margin-left: 6px; }
+.ex-badges { display: inline-flex; gap: 3px; }
+.ex-badges span { font-size: .66rem; font-weight: 700; width: 22px; text-align: center; padding: 2px 0; border-radius: 4px; background: var(--raise); color: var(--muted); opacity: .35; }
+.ex-badges span.on { opacity: 1; color: var(--ink); }
+.dir-SHORT { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+.dir-LONG { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.rocket { margin-left: 4px; }
+.strength { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.strength .mark { width: 12px; text-align: center; color: var(--up); }
+.strength .bar { width: 64px; height: 5px; border-radius: 3px; background: var(--raise); overflow: hidden; }
+.strength .bar i { display: block; height: 100%; background: var(--soft); }
+.ai-chip { text-transform: lowercase; }
+.ai-take { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.ai-skip { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+@media (max-width: 720px) { .hero-tiles { grid-template-columns: repeat(2, 1fr); width: 100%; } }
