@@ -10,7 +10,8 @@ export function openDatabase(path) {
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, position INTEGER NOT NULL, state TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS commands(account_id TEXT NOT NULL, key TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(account_id, key));`);
+    CREATE TABLE IF NOT EXISTS commands(account_id TEXT NOT NULL, key TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(account_id, key));
+    CREATE TABLE IF NOT EXISTS exchange_keys(account_id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
   try { transaction(db, () => migrateSnapshots(db)); }
   catch (e) { db.close(); throw e; }
   return db;
@@ -78,6 +79,7 @@ export function deleteAccount(db, id, ownerId, expectedName) {
     if (a.ownerId !== ownerId) throw Error('Счёт не найден');
     if (a.name !== expectedName) throw Error('Название счёта не совпадает');
     db.prepare('DELETE FROM commands WHERE account_id=?').run(id);
+    db.prepare('DELETE FROM exchange_keys WHERE account_id=?').run(id);
     if (hasSnapshotStorage(db)) db.prepare('DELETE FROM account_snapshots WHERE account_id=?').run(id);
     db.prepare('DELETE FROM accounts WHERE id=?').run(id);
     clearSnapshotCache(db);
@@ -95,6 +97,7 @@ export function deleteExchangeAccounts(db, ownerId, exchange) {
     const delAccount = db.prepare('DELETE FROM accounts WHERE id=?');
     for (const id of ids) {
       delCommands.run(id);
+      db.prepare('DELETE FROM exchange_keys WHERE account_id=?').run(id);
       delSnapshots?.run(id);
       delAccount.run(id);
     }

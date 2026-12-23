@@ -1,6 +1,7 @@
 // Фоновая работа: между счетами обслуживает HTTP; новый проход — через секунду после предыдущего.
 import { setImmediate as yieldToIO } from "node:timers/promises";
-import { getValue, setValue, transaction, updateAccount, listAccounts } from "./db.js";
+import { getValue, setValue, transaction, updateAccount, listAccounts, mutateAccount } from "./db.js";
+import { loadKey, syncDemo } from "./exchange/bybit-demo.js";
 import { advance, applyFunding } from "./engine/engine.js";
 import { bill, blockedUsers } from "./wallet.js";
 import { aiShadowPass } from "./ai/shadow.js";
@@ -164,8 +165,22 @@ export async function refreshMarket(db, fetcher, now = Date.now(), paperCycles =
   }
 }
 
-export function startRunner(db, fetcher, { offline = false, paperCycles } = {}) {
+/** Demo-счета: позиция на Bybit Demo подтягивается к позиции бота. Сеть — вне транзакций. */
+export async function syncDemoAccounts(db, keys, fetchImpl = fetch, now = Date.now()) {
+  const instruments = new Map((getValue(db, "market:cache", {}).instruments || []).map((i) => [i.symbol, i]));
+  for (const a of listAccounts(db, { snapshots: false }).filter((x) => x.mode === "demo" && !x.archived)) {
+    let creds = null;
+    try { creds = loadKey(db, keys, a.id); } catch { /* ключ не расшифровался — покажем ошибку */ }
+    const status = creds
+      ? await syncDemo(a.cycles, creds, instruments, a.demo, fetchImpl, now)
+      : { ...a.demo, at: now, error: "Ключ API не найден или не расшифрован — подключите счёт заново", errorAt: now };
+    try { mutateAccount(db, a.id, (x) => { x.demo = status; }); } catch { /* счёт удалён во время сверки */ }
+  }
+}
+
+export function startRunner(db, fetcher, { offline = false, paperCycles, keys, demoFetch = fetch } = {}) {
   let collecting = false;
+  let syncing = false;
   let billedAt = 0;
   let stopped = false;
   let t1;
@@ -201,12 +216,19 @@ export function startRunner(db, fetcher, { offline = false, paperCycles } = {}) 
       collecting = false;
     }
   };
+  const demo = async () => {
+    if (stopped || syncing || offline || !keys) return;
+    syncing = true;
+    try { await syncDemoAccounts(db, keys, demoFetch); } catch { /* следующий круг */ } finally { syncing = false; }
+  };
   t1 = setTimeout(() => void tick(), 0);
   void collect();
   const t2 = setInterval(() => void collect(), 15e3);
+  const t3 = setInterval(() => void demo(), 15e3);
   return () => {
     stopped = true;
     clearTimeout(t1);
     clearInterval(t2);
+    clearInterval(t3);
   };
 }

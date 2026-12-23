@@ -12,6 +12,7 @@ import { collectCandles } from "./market/bybit.js";
 import * as auth from "./auth.js";
 import * as wallet from "./wallet.js";
 import {readSnapshots} from './snapshots.js';
+import { demoWallet, maskKey, saveKey } from "./exchange/bybit-demo.js";
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".json": "application/json" };
 const fail = (message, status = 400) => Object.assign(Error(message), { status });
@@ -62,7 +63,7 @@ const cookies = (req) => Object.fromEntries((req.headers.cookie || "").split(/;\
   const i = p.indexOf("=");
   return [p.slice(0, i), decodeURIComponent(p.slice(i + 1))];
 }));
-export function createApi({ db, fetcher, webRoot, port, publicUrl = "", trustProxy = false, maxUsers = 0, rangePaper }) {
+export function createApi({ db, keys, demoFetch = fetch, fetcher, webRoot, port, publicUrl = "", trustProxy = false, maxUsers = 0, rangePaper }) {
   auth.migrateAuth(db);
   wallet.migrateWallet(db);
   const secure = publicUrl.startsWith("https://");
@@ -175,11 +176,27 @@ export function createApi({ db, fetcher, webRoot, port, publicUrl = "", trustPro
       if (!name || name.length > 64) throw fail("Укажите название счёта (до 64 символов)");
       if (!positive(initial) || D(initial).gt(1e8)) throw fail("Стартовый капитал — положительное число до 100 млн");
       if ((p.exchange || "bybit") !== "bybit") throw fail("Пока доступны только счета на ценах Bybit");
+      let demo = null;
+      if (p.mode === "demo") {
+        const creds = { key: String(p.apiKey || "").trim(), secret: String(p.apiSecret || "").trim() };
+        if (!/^[A-Za-z0-9]{10,64}$/.test(creds.key) || !/^[A-Za-z0-9]{10,128}$/.test(creds.secret)) throw fail("Вставьте API Key и API Secret демо-счёта Bybit");
+        if (!keys) throw fail("Подключение ключей на сервере выключено");
+        let w;
+        try { w = await demoWallet(creds, demoFetch); } catch (e) { throw fail(`Bybit Demo не принял ключ: ${e.message}. Ключ нужно создать в режиме Demo Trading`); }
+        if (!positive(w.equity)) throw fail("На демо-счёте Bybit нет средств. Пополните его в Demo Trading");
+        demo = { creds, equity: D(w.equity).toDecimalPlaces(2).toFixed() };
+      }
       return transaction(db, () => {
         const active = listAccounts(db, {snapshots: false}).filter((a) => a.ownerId === ctx.user.id && !a.archived);
         if (active.length >= LIMITS.accounts) throw fail(`Можно держать до ${LIMITS.accounts} активных счетов`);
-        const a = newAccount(randomUUID(), ctx.user.id, name, "market", Date.now(), "bybit", D(initial).toFixed());
+        const a = newAccount(randomUUID(), ctx.user.id, name, "market", Date.now(), "bybit", demo ? demo.equity : D(initial).toFixed());
+        if (demo) {
+          a.mode = "demo";
+          a.demo = { keyMask: maskKey(demo.creds.key), equity: demo.equity, at: Date.now(), log: [], positions: [] };
+          a.events[0].message = "Капитал демо-счёта Bybit на момент подключения";
+        }
         insertAccount(db, a);
+        if (demo) saveKey(db, keys, a.id, demo.creds);
         return { id: a.id };
       });
     }],

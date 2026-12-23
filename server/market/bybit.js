@@ -28,7 +28,8 @@ export async function collectMarket(fetcher, now, cache = {}, held = []) {
       const data = await json(fetcher, `/v5/market/instruments-info?category=linear&limit=1000${cursor ? "&cursor=" + encodeURIComponent(cursor) : ""}`);
       instruments.push(...data.result.list
         .filter((i) => i.status === "Trading" && i.quoteCoin === "USDT" && i.contractType === "LinearPerpetual")
-        .map((i) => ({ symbol: i.symbol, fundingInterval: i.fundingInterval, symbolType: i.symbolType || "" })));
+        .map((i) => ({ symbol: i.symbol, fundingInterval: i.fundingInterval, symbolType: i.symbolType || "",
+          qtyStep: i.lotSizeFilter?.qtyStep || "", minQty: i.lotSizeFilter?.minOrderQty || "" })));
       cursor = data.result.nextPageCursor || "";
       if (instruments.length > 1e4) throw Error("Слишком много инструментов");
     } while (cursor);
