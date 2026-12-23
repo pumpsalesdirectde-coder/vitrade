@@ -293,6 +293,11 @@ export function advance(a, quotes, now) {
       continue;
     }
     c.lastMark = q.mark;
+    // теневой AI-вердикт по сигналу, на котором открыта сделка (приходит с задержкой до минуты)
+    if (!c.ai && c.stage !== "RSI" && q.aiVerdict && q.aiVerdict.at >= c.openedAt - 42e5) {
+      const { verdict, risk, news, reasons, error, at } = q.aiVerdict;
+      c.ai = { verdict, risk, news, reasons, error, at };
+    }
     if (c.status !== "LIQUIDATING" && D(c.margin).plus(unrealized(c, q.mark)).lte(D(c.quantity).times(q.mark).times("0.005"))) {
       c.status = "LIQUIDATING";
       c.closeReason = "LIQUIDATION";

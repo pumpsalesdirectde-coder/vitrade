@@ -15,6 +15,7 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "decimal.js": "10.6.0"
   },
   "devDependencies": {

@@ -33,6 +33,8 @@ export default function Trades({ account: a }) {
     else if (c.total > 0) by[k].win++;
     by[k].total += c.total;
   }
+  const rated = closed.filter((c) => c.ai?.verdict);
+  const aiGroups = [["take", "AI взял бы"], ["skip", "AI пропустил бы"]].map(([v, label]) => [label, rated.filter((c) => c.ai.verdict === v)]);
   const list = tab === "open" ? open : closed.filter((c) => closedFilter === "all" || (closedFilter === "profit" ? c.total > 0 : c.total < 0));
 
   return (
@@ -63,6 +65,16 @@ export default function Trades({ account: a }) {
           </div>
         )}
       </section>
+
+      {rated.length > 0 && <section className="block">
+        <header className="block-head"><h2>Теневой AI-отбор</h2><p className="muted">Claude оценивает новости по каждому сигналу, но на сделки не влияет. Сравнение по закрытым сделкам с вердиктом.</p></header>
+        <div className="table-wrap">
+          <table className="grid-table compact">
+            <thead><tr><th>Вердикт</th><th className="num">Сделок</th><th className="num">В плюс</th><th className="num">Итог, $</th></tr></thead>
+            <tbody>{aiGroups.map(([label, l]) => <tr key={label}><td><strong>{label}</strong></td><td className="num">{l.length}</td><td className="num">{l.filter((c) => c.total > 0).length} из {l.length}</td><td className={`num ${tone(sum(l))}`}><b>{signed(sum(l))}</b></td></tr>)}</tbody>
+          </table>
+        </div>
+      </section>}
 
       <section className="block">
         <header className="block-head">
@@ -97,7 +109,7 @@ export default function Trades({ account: a }) {
                   return (
                     <tr key={c.id}>
                       <td><button className="coin-link" onClick={() => setChart(c)} title="Открыть график сделки"><strong>{coin(c.symbol)}</strong></button> <span className={`side ${c.direction === "LONG" ? "long" : "short"}`}>{c.direction === "LONG" ? "Л" : "Ш"}</span></td>
-                      <td><span className="chip">{c.label}</span></td>
+                      <td><span className="chip">{c.label}</span>{c.ai && <small className={`sub small ${c.ai.verdict === "skip" ? "down" : "muted"}`} title={c.ai.error || [c.ai.news, ...(c.ai.reasons || [])].filter(Boolean).join("\n")}>{c.ai.error ? "AI: ошибка" : `AI: ${c.ai.verdict === "skip" ? "пропустить" : "брать"}, риск ${c.ai.risk}`}</small>}</td>
                       <td className="muted">{names[c.botId] || "удалён"}{pair && <a className="sub small fork-link" href={`#/fork/${pair.parentBotId}`}>Вилка: {c.direction === "LONG" ? "лонг" : "шорт"} ↔ {names[related] || "связанная сторона"}</a>}</td>
                       <td className="num">{c.usedSteps}/{c.config.steps}</td>
                       <td className="num">{price(c.anchor)}</td>

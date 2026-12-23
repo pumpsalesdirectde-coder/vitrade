@@ -3,6 +3,7 @@ import { setImmediate as yieldToIO } from "node:timers/promises";
 import { getValue, setValue, transaction, updateAccount, listAccounts } from "./db.js";
 import { advance, applyFunding } from "./engine/engine.js";
 import { bill, blockedUsers } from "./wallet.js";
+import { aiShadowPass } from "./ai/shadow.js";
 import { collectAcceleration, collectCandles, collectFunding, collectMarket, collectSignal, collectStage } from "./market/bybit.js";
 
 /** Фиксирует прошедшие моменты расчёта фандинга по монетам, чтобы потом подтянуть ставку. */
@@ -50,6 +51,7 @@ export function pendingFunding(due, funding, accounts) {
 
 function accountContext(db, now) {
   const quotes = getValue(db, "market:quotes", {});
+  for (const [s, v] of Object.entries(getValue(db, "ai:latest", {}))) if (quotes[s]) quotes[s].aiVerdict = v;
   const due = recordSettlements(db, now, Object.values(quotes));
   const funding = getValue(db, "market:funding", []);
   const funded = new Set(funding.map((f) => `${f.symbol}:${f.at}`));
@@ -148,6 +150,7 @@ export async function refreshMarket(db, fetcher, now = Date.now(), paperCycles =
     try { btc = new Map((await collectCandles(fetcher, "BTCUSDT", "60", 170, now)).map((k) => [k.t, k.c])); } catch { /* stage without correlation */ }
   }
   await batch(stageDue, async (s) => merge(s, await collectStage(fetcher, s, now, btc)));
+  void aiShadowPass(db, accounts, now).catch(() => {}); // теневой AI: не задерживает сбор котировок
   if (current.quotes) setValue(db, "market:cache", current);
   const due = getValue(db, "market:fundingDue", []);
   const latestPaper = paperCycles();
